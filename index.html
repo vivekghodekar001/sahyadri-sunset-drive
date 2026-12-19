@@ -252,6 +252,23 @@ function roofTexture(){
   const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
   tx.repeat.set(3,3);tx.colorSpace=THREE.SRGBColorSpace;return tx;
 }
+function houseTexture(){
+  const cv=document.createElement('canvas');cv.width=256;cv.height=256;const g=cv.getContext('2d');
+  g.fillStyle='#f3e5cf';g.fillRect(0,0,256,256);
+  for(let i=0;i<2600;i++){g.fillStyle='rgba(120,90,60,'+(Math.random()*0.08)+')';
+    g.fillRect(Math.random()*256,Math.random()*256,2,2);}
+  g.fillStyle='#9a6a4a';g.fillRect(0,224,256,32); // stone base
+  for(let x=0;x<256;x+=32){g.strokeStyle='rgba(60,40,25,.35)';g.strokeRect(x,224,32,32);}
+  const win=(x,y)=>{g.fillStyle='#5b3a22';g.fillRect(x-3,y-3,46,62);
+    const gr=g.createLinearGradient(x,y,x,y+56);gr.addColorStop(0,'#bfe3ff');gr.addColorStop(1,'#31506e');
+    g.fillStyle=gr;g.fillRect(x,y,40,56);
+    g.strokeStyle='#f8fafc';g.lineWidth=3;g.beginPath();
+    g.moveTo(x+20,y);g.lineTo(x+20,y+56);g.moveTo(x,y+28);g.lineTo(x+40,y+28);g.stroke();};
+  win(28,44);win(108,44);win(188,44);win(28,138);win(188,138);
+  g.fillStyle='#6b3410';g.fillRect(106,140,44,84); // door
+  g.fillStyle='#fbbf24';g.beginPath();g.arc(142,184,4,0,7);g.fill();
+  const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=8;return tx;
+}
 function cloudTexture(){
   const cv=document.createElement('canvas');cv.width=256;cv.height=128;const g=cv.getContext('2d');
   for(let i=0;i<26;i++){
@@ -455,10 +472,25 @@ function buildWorld(cfg){
   // mountains + snow (instanced: 2 draw calls)
   {
     const mN=26;
-    const mts=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),
-      new THREE.MeshStandardMaterial({color:0x66788e,map:phTex(PH+'rock_face/rock_face_diff_1k.jpg',4,3),roughness:1,flatShading:true}),mN);
-    const snows=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),
-      new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.6,flatShading:true}),mN);
+    const mGeo=new THREE.ConeGeometry(1,1,56,14);
+    {const pos=mGeo.attributes.position,cols=[];
+     const cSnow=new THREE.Color(0xf4f8ff),cRock=new THREE.Color(0x6b7a8d),
+           cForest=new THREE.Color(0x3f6b45),tmp=new THREE.Color();
+     for(let i=0;i<pos.count;i++){
+       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+       const ang=Math.atan2(z,x),hgt=y+0.5;
+       const n=Math.sin(ang*5+1.7)*0.16+Math.sin(ang*11+hgt*6)*0.1+Math.sin(ang*23-hgt*11)*0.05;
+       const rr2=1+n*(1-hgt*0.55);
+       pos.setX(i,x*rr2);pos.setZ(i,z*rr2);
+       tmp.copy(hgt>0.72?cSnow:hgt>0.34?cRock:cForest);
+       if(hgt>0.6&&hgt<=0.72)tmp.lerpColors(cRock,cSnow,(hgt-0.6)/0.12);
+       cols.push(tmp.r,tmp.g,tmp.b);}
+     mGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+     mGeo.computeVertexNormals();}
+    const mts=new THREE.InstancedMesh(mGeo,
+      new THREE.MeshStandardMaterial({vertexColors:true,map:phTex(PH+'rock_face/rock_face_diff_1k.jpg',6,4),roughness:1}),mN);
+    const snows=new THREE.InstancedMesh(new THREE.ConeGeometry(0.001,0.001,3),
+      new THREE.MeshStandardMaterial({color:0xffffff}),mN);
     for(let i=0;i<mN;i++){
       const a=i/mN*Math.PI*2+rand()*0.2,R=1050+rand()*450,hh=260+rand()*340,rr=240+rand()*200;
       e.set(0,rand()*3,0);q.setFromEuler(e);
@@ -473,8 +505,12 @@ function buildWorld(cfg){
   {
     const hN=20,wallCols=[0xf5e6c8,0xf3c6a5,0xdbeafe,0xfce7f3];
     const wallsI=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
-      new THREE.MeshStandardMaterial({roughness:0.9}),hN);
-    const roofsI=new THREE.InstancedMesh(new THREE.ConeGeometry(0.78,0.42,4),
+      new THREE.MeshStandardMaterial({map:houseTexture(),roughness:0.9}),hN);
+    const roofGeo=(()=>{const s=new THREE.Shape();
+        s.moveTo(-0.58,0);s.lineTo(0.58,0);s.lineTo(0,0.42);s.closePath();
+        const g=new THREE.ExtrudeGeometry(s,{depth:1.12,bevelEnabled:false});
+        g.translate(0,0,-0.56);return g;})();
+    const roofsI=new THREE.InstancedMesh(roofGeo,
       new THREE.MeshStandardMaterial({map:roofTexture(),roughness:0.95,flatShading:true}),hN);
     const winsI=new THREE.InstancedMesh(new THREE.BoxGeometry(0.5,0.16,0.03),
       new THREE.MeshStandardMaterial({color:0xffd97a,emissive:0xffb340,emissiveIntensity:levelIdx===2?1.6:0.35}),hN);
@@ -486,7 +522,7 @@ function buildWorld(cfg){
       e.set(0,rot,0);q.setFromEuler(e);
       m4.compose(v.set(base.x,by+hh/2,base.z),q,sc.set(w,hh,d));wallsI.setMatrixAt(i,m4);
       wallsI.setColorAt(i,new THREE.Color(wallCols[i%4]));
-      m4.compose(v.set(base.x,by+hh+hh*0.21,base.z),q,sc.set(Math.max(w,d),hh,Math.max(w,d)));
+      m4.compose(v.set(base.x,by+hh,base.z),q,sc.set(w,hh,d));
       roofsI.setMatrixAt(i,m4);
       const wx=base.x+Math.sin(rot)*(d/2+0.06),wz=base.z+Math.cos(rot)*(d/2+0.06);
       m4.compose(v.set(wx,by+hh*0.55,wz),q,sc.set(w,hh,1));winsI.setMatrixAt(i,m4);
@@ -637,8 +673,8 @@ function makeCar(color,spec=CARS[1],custom=null,detail=true){
     const wheels=[];
     model.traverse(o=>{
       if(o.isMesh&&o.name.startsWith('Body')){
-        o.material=o.material.clone();o.material.color.set(color);
-        o.material.metalness=0.25;o.material.roughness=0.3;}
+        o.material=new THREE.MeshPhysicalMaterial({color,roughness:0.28,metalness:0.3,
+          clearcoat:1,clearcoatRoughness:0.1,envMapIntensity:1.35});}
       if(o.name&&o.name.startsWith('wheel_'))wheels.push(o);
     });
     model.rotation.y=Math.PI; // model front is -Z, game front is +Z
@@ -1301,7 +1337,13 @@ function updatePlayer(dt){
   const sp=samples[idx],dx=P.pos.x-sp.x,dz=P.pos.z-sp.z;
   const lateral=Math.hypot(dx,dz);
   P.offroad=lateral>8.1;
-  // guardrail bounce
+  // guardrail scrape: grinding the rail scrubs speed and throws sparks
+  if(lateral>8.55&&lateral<=9.1&&Math.abs(vf)>8){
+    P.vel.x*=Math.exp(-0.55*dt);P.vel.z*=Math.exp(-0.55*dt);
+    P.damage=clamp(P.damage+dt*2.2,0,100);P.shake=Math.min(1,P.shake+dt*1.6);
+    if(Math.random()<dt*22)crashFx(P.pos.x,P.pos.y+0.5,P.pos.z,3);
+    if(!P._scrape){P._scrape=true;toast('RAIL SCRAPE!');}
+  }else P._scrape=false;
   if(lateral>9.1){
     const nx=dx/lateral,nz=dz/lateral;
     P.pos.x=sp.x+nx*9.1;P.pos.z=sp.z+nz*9.1;

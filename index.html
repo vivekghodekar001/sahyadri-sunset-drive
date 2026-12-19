@@ -474,16 +474,16 @@ function buildWorld(cfg){
     const mN=26;
     const mGeo=new THREE.ConeGeometry(1,1,56,14);
     {const pos=mGeo.attributes.position,cols=[];
-     const cSnow=new THREE.Color(0xf4f8ff),cRock=new THREE.Color(0x6b7a8d),
-           cForest=new THREE.Color(0x3f6b45),tmp=new THREE.Color();
+     const cSnow=new THREE.Color(0xdfe9f5),cRock=new THREE.Color(0x46536a),
+           cForest=new THREE.Color(0x2c5233),tmp=new THREE.Color();
      for(let i=0;i<pos.count;i++){
        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
        const ang=Math.atan2(z,x),hgt=y+0.5;
        const n=Math.sin(ang*5+1.7)*0.16+Math.sin(ang*11+hgt*6)*0.1+Math.sin(ang*23-hgt*11)*0.05;
        const rr2=1+n*(1-hgt*0.55);
        pos.setX(i,x*rr2);pos.setZ(i,z*rr2);
-       tmp.copy(hgt>0.72?cSnow:hgt>0.34?cRock:cForest);
-       if(hgt>0.6&&hgt<=0.72)tmp.lerpColors(cRock,cSnow,(hgt-0.6)/0.12);
+       tmp.copy(hgt>0.8?cSnow:hgt>0.42?cRock:cForest);
+       if(hgt>0.68&&hgt<=0.8)tmp.lerpColors(cRock,cSnow,(hgt-0.68)/0.12);
        cols.push(tmp.r,tmp.g,tmp.b);}
      mGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
      mGeo.computeVertexNormals();}
@@ -1216,7 +1216,7 @@ function registerImpact(force,x,y,z,spinDir=0){
   // a crash must actually stop the car: kill most velocity, cut throttle
   const kill=clamp(1-force*0.055,0.08,0.72);
   P.vel.x*=kill;P.vel.z*=kill;P.speed*=kill;
-  P.stun=Math.max(P.stun||0,clamp(force*0.09,0.35,1.8));
+  if(force>7)P.stun=Math.max(P.stun||0,clamp((force-7)*0.12,0.3,1.6));
   crashFx(x,y,z,force);AudioSys.crash(force);
   if(P.damage>=100&&!P.wrecked){P.wrecked=true;P.vel.x=0;P.vel.z=0;P.speed=0;
     toast('WRECKED! Press R for recovery');}
@@ -1336,20 +1336,21 @@ function updatePlayer(dt){
   P.lastIdx=idx;
   const sp=samples[idx],dx=P.pos.x-sp.x,dz=P.pos.z-sp.z;
   const lateral=Math.hypot(dx,dz);
-  P.offroad=lateral>8.1;
+  P.offroad=lateral>7.6;
   // guardrail scrape: grinding the rail scrubs speed and throws sparks
-  if(lateral>8.55&&lateral<=9.1&&Math.abs(vf)>8){
+  if(lateral>6.85&&lateral<=7.05&&Math.abs(vf)>8){
     P.vel.x*=Math.exp(-0.55*dt);P.vel.z*=Math.exp(-0.55*dt);
     P.damage=clamp(P.damage+dt*2.2,0,100);P.shake=Math.min(1,P.shake+dt*1.6);
     if(Math.random()<dt*22)crashFx(P.pos.x,P.pos.y+0.5,P.pos.z,3);
     if(!P._scrape){P._scrape=true;toast('RAIL SCRAPE!');}
   }else P._scrape=false;
-  if(lateral>9.1){
+  if(lateral>7.05){
     const nx=dx/lateral,nz=dz/lateral;
-    P.pos.x=sp.x+nx*9.1;P.pos.z=sp.z+nz*9.1;
+    P.pos.x=sp.x+nx*7.05;P.pos.z=sp.z+nz*7.05;
     const vn=P.vel.x*nx+P.vel.z*nz;
-    if(vn>0){P.vel.x-=1.18*vn*nx;P.vel.z-=1.18*vn*nz;
-      P.vel.x*=0.55;P.vel.z*=0.55;
+    if(vn>0){ // deflect along the rail, keep most tangential speed
+      P.vel.x-=1.12*vn*nx;P.vel.z-=1.12*vn*nz;
+      const keep=vn>11?0.5:0.86;P.vel.x*=keep;P.vel.z*=keep;
       const side=(nx*fx+nz*fz)>0?1:-1;
       registerImpact(vn*1.25,P.pos.x+nx*1.2,P.pos.y,P.pos.z+nz*1.2,side*(Math.random()>0.5?1:-1));
       if(vn>4&&vn<=9)toast('GUARDRAIL!');}
@@ -1386,20 +1387,34 @@ function updatePlayer(dt){
       spawnSkid(rearX+rx*0.95,P.pos.y,rearZ+rz*0.95,P.heading);
       spawnSkid(rearX-rx*0.95,P.pos.y,rearZ-rz*0.95,P.heading);}
   }
-  // bot collisions (momentum-ish)
+  // bot collisions: smooth spring contact, no teleporting
   for(const b of bots){
     const ddx=P.pos.x-b.car.position.x,ddz=P.pos.z-b.car.position.z;
     const lon=ddx*fx+ddz*fz,lat2=ddx*rx+ddz*rz;
-    const d2=ddx*ddx+ddz*ddz;
-    if(Math.abs(lon)<4.4&&Math.abs(lat2)<1.85&&d2>0.001){
-      const d=Math.sqrt(d2),push=Math.max(0,(1.85-Math.abs(lat2)))*0.5;
-      P.pos.x+=ddx/d*push;P.pos.z+=ddz/d*push;
-      const vn=P.vel.x*(ddx/d)+P.vel.z*(ddz/d);
-      if(vn<0){P.vel.x-=1.4*vn*(ddx/d);P.vel.z-=1.4*vn*(ddz/d);
-        registerImpact(Math.abs(vn)*1.15,b.car.position.x,P.pos.y,b.car.position.z,
-          (ddx*fx+ddz*fz)>0?1:-1);
-        if(Math.abs(vn)>8&&!(b.spinT>0)){b.spin=(Math.random()>0.5?1:-1)*3.4;b.spinT=2.4;b.speed*=0.18;toast(b.name+' SPINS OUT!');}}
-      P.vel.x*=0.9;P.vel.z*=0.9;b.speed*=0.96;
+    if(Math.abs(lon)<4.4&&Math.abs(lat2)<1.85){
+      const d=Math.max(0.3,Math.hypot(ddx,ddz)),nx=ddx/d,nz=ddz/d;
+      const pen=Math.min(1.85-Math.abs(lat2),4.4-Math.abs(lon));
+      // gentle positional separation spread over frames
+      const corr=Math.min(pen*0.35,dt*5);
+      P.pos.x+=nx*corr;P.pos.z+=nz*corr;
+      b.lat=clamp(b.lat-Math.sign(lat2||1)*corr*0.6,-4.4,4.4);
+      // relative velocity along contact normal (bot velocity from its heading)
+      const bh=b.car.rotation.y,bvx=Math.sin(bh)*b.speed,bvz=Math.cos(bh)*b.speed;
+      const rvn=(P.vel.x-bvx)*nx+(P.vel.z-bvz)*nz;
+      if(rvn<0){
+        const impulse=-rvn*0.55; // soft, inelastic-ish
+        P.vel.x+=nx*impulse;P.vel.z+=nz*impulse;
+        b.speed*=clamp(1+rvn*0.012,0.82,1);
+        if(rvn<-7){ // only a real hit counts as a crash
+          registerImpact(Math.abs(rvn)*1.05,b.car.position.x,P.pos.y,b.car.position.z,
+            lon>0?1:-1);
+          if(rvn<-11&&!(b.spinT>0)){b.spin=(Math.random()>0.5?1:-1)*3.4;b.spinT=2.4;
+            b.speed*=0.18;toast(b.name+' SPINS OUT!');}
+        }else if(rvn<-3&&Math.random()<0.4)
+          crashFx(b.car.position.x,P.pos.y+0.5,b.car.position.z,2.5);
+      }
+      // rubbing friction while in contact
+      P.vel.x*=Math.exp(-0.35*dt);P.vel.z*=Math.exp(-0.35*dt);
     }
   }
   // obstacle collisions (trees, rocks, houses, barrels)

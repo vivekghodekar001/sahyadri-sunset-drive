@@ -620,8 +620,43 @@ if(!LITE)new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari
   ferrariModel.traverse(o=>{if(o.isMesh){o.castShadow=true;}});
   if(state==='menu')setupRace();
 },undefined,()=>{/* procedural fallback stays */});
+let mustangModel=null;
+if(!LITE)fetch('models/mustang.b64.txt').then(r=>r.text()).then(b64=>{
+  const bin=atob(b64.trim()),buf=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+  new GLTFLoader().parse(buf.buffer,'',gltf=>{
+    mustangModel=gltf.scene;
+    mustangModel.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    if(state==='menu')setupRace();
+  },()=>{});
+}).catch(()=>{/* procedural fallback stays */});
 function makeCar(color,spec=CARS[1],custom=null,detail=true){
   const car=new THREE.Group();
+  if(spec===CARS[0]&&mustangModel){
+    const model=mustangModel.clone(true);
+    const wheels=[];
+    model.traverse(o=>{
+      if(o.isMesh&&o.name.startsWith('Body')){
+        o.material=o.material.clone();o.material.color.set(color);
+        o.material.metalness=0.25;o.material.roughness=0.3;}
+      if(o.name&&o.name.startsWith('wheel_'))wheels.push(o);
+    });
+    model.rotation.y=Math.PI; // model front is -Z, game front is +Z
+    model.scale.setScalar(0.59);
+    model.position.set(0,0.89,-0.12);
+    car.add(model);
+    const beam=new THREE.SpotLight(0xffe9b0,levelIdx===2?320:70,105,0.48,0.55,1.35);
+    beam.position.set(0,0.7,2.4);car.add(beam);
+    beam.target.position.set(0,0,46);car.add(beam.target);
+    if(custom&&custom.underglow){
+      const glow=new THREE.Mesh(new THREE.PlaneGeometry(3.6,6.4),
+        new THREE.MeshBasicMaterial({color:custom.underglow,transparent:true,opacity:0.34,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+      glow.rotation.x=-Math.PI/2;glow.position.y=0.06;car.add(glow);
+    }
+    car.userData.wheels=wheels;car.rotation.order='YXZ';
+    return car;
+  }
   if(spec===CARS[2]&&ferrariModel){
     const model=ferrariModel.clone(true);
     model.traverse(o=>{

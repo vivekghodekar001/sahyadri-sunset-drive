@@ -93,6 +93,7 @@ setTimeout(function(){
 </div>
 <div id="countdown" class="hidden">3</div>
 <div id="toast"></div>
+<div id="diag" style="position:absolute;left:8px;bottom:8px;z-index:70;background:rgba(0,0,0,.65);color:#7dd3fc;font:700 11px monospace;padding:4px 8px;border-radius:6px;pointer-events:none">boot</div>
 
 <div class="overlay hidden" id="menu">
   <h1>SAHYADRI<br><span>SUNSET DRIVE</span></h1>
@@ -873,7 +874,7 @@ function bindTouch(id,key){
   el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);
 }
 bindTouch('leftBtn','a');bindTouch('rightBtn','d');bindTouch('gasBtn','w');bindTouch('brakeBtn','s');
-addEventListener('pointerdown',()=>document.body.classList.add('touch'),{once:true});
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.classList.add('touch');},{once:true});
 function recover(){
   const i=P.lastIdx,p=samples[i],t=curve.getTangentAt(i/sampleCount);
   P.pos.set(p.x,p.y+0.1,p.z);P.heading=Math.atan2(t.x,t.z);P.speed=Math.min(P.speed,8);P.vel={x:Math.sin(P.heading)*P.speed,z:Math.cos(P.heading)*P.speed};
@@ -1427,6 +1428,7 @@ function frame(now){
     updateCamera(dt);updateHUD();
   }
   if(seaTex){seaTex.offset.x+=dt*0.008;seaTex.offset.y+=dt*0.005;}
+  if((frame.n=(frame.n||0)+1)%30===0){const d=$('diag');if(d)d.textContent='state:'+state+' menu:'+($('menu').classList.contains('hidden')?'hidden':'shown')+' scroll:'+Math.round($('menu').scrollTop); }
   renderer.render(scene,camera);
 }
 

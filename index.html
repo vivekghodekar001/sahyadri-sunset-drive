@@ -168,7 +168,7 @@ const LEVELS=[
   seed:11,radius:330,elev:16,laps:1,botSpeed:0.86,
   hdri:'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/rural_asphalt_road_1k.hdr',sky:0x9fd4ff,fog:0xcfe8ff,sun:0xfff2d8,sunPos:[400,320,180],ground:0x4d8f3f,tree:0x2e7d32,hemi:0.95},
  {name:'Level 2 · Ghat Hairpins',desc:'Tight switchbacks carved into the Sahyadris at sunset. Faster rivals. 1 lap.',
-  seed:47,radius:300,elev:42,laps:1,botSpeed:0.95,
+  seed:47,radius:330,elev:24,laps:1,botSpeed:0.95,
   hdri:'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/grasslands_sunset_1k.hdr',sky:0xffb37a,fog:0xffc79a,sun:0xffb36b,sunPos:[-420,150,120],ground:0x5d7a38,tree:0x33691e,hemi:0.8},
  {name:'Level 3 · Coastal Dusk',desc:'Cliff road over the sea as the light dies. Headlights on, fastest bots. 2 laps.',
   seed:93,radius:360,elev:26,laps:2,botSpeed:1.04,
@@ -348,7 +348,7 @@ function buildWorld(cfg){
              +Math.sin((x+z)*0.0016)*30+Math.sin(x*0.02)*Math.cos(z*0.017)*4;
       const blend=clamp((dist-26)/190,0,1);
       y=lerp(by-3.2,y,blend*blend);
-      if(dist<30)y=Math.min(y,by-2.6);
+      if(dist<42)y=Math.min(y,by-3.4);
       tp.setY(i,y);
       const rockiness=clamp((y-18)/70,0,1),dryness=clamp(Math.sin(x*0.003+z*0.002)*0.5+0.5,0,1)*0.45;
       cTmp.copy(cGrass).lerp(cDry,dryness).lerp(cRock,rockiness);
@@ -853,7 +853,7 @@ let P=null,raceTime=0,countdownT=0,camMode=0,muted=false;
 const BOT_COLORS=[0x2563eb,0x16a34a,0xf59e0b,0x9333ea,0x0891b2];
 const BOT_NAMES=['Aarav','Meera','Kabir','Zoya','Rohan'];
 function gridPose(slot){ // slot 0 = pole
-  const back=10+Math.floor(slot/2)*9,lat=(slot%2?3.4:-3.4);
+  const back=12+Math.floor(slot/2)*11,lat=(slot%2?3.6:-3.6);
   const s=trackLen-back,u=((s%trackLen)+trackLen)%trackLen/trackLen;
   const p=curve.getPointAt(u),t=curve.getTangentAt(u);
   const side=new THREE.Vector3(-t.z,0,t.x).normalize();
@@ -1301,7 +1301,8 @@ function updatePlayer(dt){
   const left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
   const hand=keys[' '];
   const steerTarget=(left?1:0)-(right?1:0);
-  P.steer=lerp(P.steer,steerTarget,Math.min(1,dt*6.5));
+  const steerRate=steerTarget!==0?2.6:4.2; // progressive turn-in, faster centring
+  P.steer+=clamp(steerTarget-P.steer,-steerRate*dt,steerRate*dt);
   // decompose velocity into forward / lateral (this is what makes drift real)
   let fx=Math.sin(P.heading),fz=Math.cos(P.heading);
   let rx=fz,rz=-fx; // car right vector
@@ -1332,9 +1333,10 @@ function updatePlayer(dt){
   vf=clamp(vf,-15,top+9);
   // steering: bicycle model, less lock at speed, more yaw when handbraking
   const maxSteer=0.6/(1+Math.abs(vf)*0.021);
-  const yawRate=(vf/2.95)*Math.tan(P.steer*maxSteer)
+  const yawTarget=(vf/2.95)*Math.tan(P.steer*maxSteer)
     *(hand?1.5*tune.drift:1)*(0.72+0.28*spec.grip*tune.grip);
-  P.heading+=(yawRate+P.spin+(P.damage>55?0.06*(P.damage-55)/45:0))*dt;P.spin*=Math.exp(-2.1*dt);
+  P.yawVel=lerp(P.yawVel||0,yawTarget,Math.min(1,dt*(hand?7:4.5)));
+  P.heading+=(P.yawVel+P.spin+(P.damage>55?0.06*(P.damage-55)/45:0))*dt;P.spin*=Math.exp(-2.1*dt);
   // lateral grip: tyres kill sideways velocity; handbrake/drift tune lets it live
   const downforce=1+Math.abs(vf)*0.006;
   let gripRate=7.2*spec.grip*tune.grip*downforce;

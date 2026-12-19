@@ -415,14 +415,14 @@ function buildWorld(cfg){
     world.add(dashes);
   }
   // shoulder skirts
-  const skirtMat=new THREE.MeshStandardMaterial({color:0x8a6d4b,roughness:1,side:THREE.DoubleSide});
+  const skirtMat=new THREE.MeshStandardMaterial({color:0x5c6e3e,map:phTex(PH+'leafy_grass/leafy_grass_diff_1k.jpg',40,2),roughness:1,side:THREE.DoubleSide});
   for(const sgn of[-1,1]){
     const sp=[],si=[];
     for(let i=0;i<=SEG;i+=2){
       const u=i/SEG,p=curve.getPointAt(u%1),t=curve.getTangentAt(u%1);
       const side=new THREE.Vector3(-t.z,0,t.x).normalize();
       const a=p.clone().addScaledVector(side,sgn*W2);
-      const b=p.clone().addScaledVector(side,sgn*(W2+16));b.y-=9;
+      const b=p.clone().addScaledVector(side,sgn*(W2+10));b.y-=7;
       sp.push(a.x,a.y-0.05,a.z,b.x,b.y,b.z);
       if(i<SEG){const k=sp.length/3-2;si.push(k,k+1,k+2,k+1,k+3,k+2);}
     }
@@ -662,17 +662,21 @@ function extrudeProfile(points,width,mat,bevel=0.1){
   const mesh=new THREE.Mesh(geo,mat);mesh.castShadow=true;return mesh;
 }
 const detailedModels={};
-const MODEL_URLS={0:'https://mint.gg/free-3d-models/download/widebody-supercar.glb',
-  1:'https://mint.gg/free-3d-models/download/red-sports-car.glb',
-  3:'https://mint.gg/free-3d-models/download/1990s-supercar.glb',
-  4:'https://mint.gg/free-3d-models/download/orange-sports-car.glb'};
-if(!LITE)for(const [idx,url] of Object.entries(MODEL_URLS)){
-  new GLTFLoader().load(url,gltf=>{
-    const m=gltf.scene;
-    m.traverse(o=>{if(o.isMesh)o.castShadow=true;});
-    detailedModels[idx]=m;
-    if(state==='menu')setupRace();
-  },undefined,()=>{});
+const MODEL_FILES={0:'models/widebody-supercar.b64.txt',
+  1:'models/red-sports-car.b64.txt',
+  3:'models/1990s-supercar.b64.txt',
+  4:'models/orange-sports-car.b64.txt'};
+if(!LITE)for(const [idx,file] of Object.entries(MODEL_FILES)){
+  fetch(file).then(r=>r.text()).then(b64=>{
+    const bin=atob(b64.trim()),buf=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+    new GLTFLoader().parse(buf.buffer,'',gltf=>{
+      const m=gltf.scene;
+      m.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+      detailedModels[idx]=m;
+      if(state==='menu')setupRace();
+    },()=>{});
+  }).catch(()=>{});
 }
 let ferrariModel=null;
 if(!LITE)new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari.glb',gltf=>{
@@ -919,7 +923,7 @@ function placeBot(b,dt){
   const side=new THREE.Vector3(-t.z,0,t.x).normalize();
   const lat=b.lat+Math.sin(b.progress*0.012+b.wob)*1.1;
   b.car.position.copy(p).addScaledVector(side,lat);
-  b.car.position.y=p.y+0.05;
+  b.car.position.y=p.y+0.02;
   if(b.spin){b.spinAngle+=b.spin*dt;b.spin*=Math.exp(-1.4*dt);if(Math.abs(b.spin)<0.05)b.spin=0;}
   b.car.rotation.y=Math.atan2(t.x,t.z)+(b.spinAngle||0);
   b.car.userData.wheels.forEach(w=>w.rotation.x+=b.speed*dt/0.42);
@@ -1301,7 +1305,7 @@ function updatePlayer(dt){
   const left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
   const hand=keys[' '];
   const steerTarget=(left?1:0)-(right?1:0);
-  const steerRate=steerTarget!==0?2.6:4.2; // progressive turn-in, faster centring
+  const steerRate=steerTarget!==0?2.2:4.6; // progressive turn-in, faster centring
   P.steer+=clamp(steerTarget-P.steer,-steerRate*dt,steerRate*dt);
   // decompose velocity into forward / lateral (this is what makes drift real)
   let fx=Math.sin(P.heading),fz=Math.cos(P.heading);
@@ -1332,14 +1336,14 @@ function updatePlayer(dt){
   vf+=accelLong*dt;
   vf=clamp(vf,-15,top+9);
   // steering: bicycle model, less lock at speed, more yaw when handbraking
-  const maxSteer=0.6/(1+Math.abs(vf)*0.021);
+  const maxSteer=0.55/(1+Math.abs(vf)*0.03);
   const yawTarget=(vf/2.95)*Math.tan(P.steer*maxSteer)
     *(hand?1.5*tune.drift:1)*(0.72+0.28*spec.grip*tune.grip);
   P.yawVel=lerp(P.yawVel||0,yawTarget,Math.min(1,dt*(hand?7:4.5)));
   P.heading+=(P.yawVel+P.spin+(P.damage>55?0.06*(P.damage-55)/45:0))*dt;P.spin*=Math.exp(-2.1*dt);
   // lateral grip: tyres kill sideways velocity; handbrake/drift tune lets it live
   const downforce=1+Math.abs(vf)*0.006;
-  let gripRate=7.2*spec.grip*tune.grip*downforce;
+  let gripRate=9.0*spec.grip*tune.grip*downforce;
   if(hand)gripRate*=0.30/Math.max(0.6,tune.drift*spec.drift);
   if(P.offroad)gripRate*=0.55;
   vl*=Math.exp(-gripRate*dt);
@@ -1377,7 +1381,7 @@ function updatePlayer(dt){
       registerImpact(vn*1.25,P.pos.x+nx*1.2,P.pos.y,P.pos.z+nz*1.2,side*(Math.random()>0.5?1:-1));
       if(vn>4&&vn<=9)toast('GUARDRAIL!');}
   }
-  P.pos.y=lerp(P.pos.y,sp.y+0.05,Math.min(1,dt*10));
+  P.pos.y=lerp(P.pos.y,sp.y+0.02,Math.min(1,dt*22));
   // suspension + weight transfer
   const pitchT=clamp(-accelLong*0.0055,-0.09,0.11);
   const rollT=clamp(P.steer*clamp(Math.abs(vf)/46,0,1)*0.085,-0.1,0.1)
@@ -1388,7 +1392,7 @@ function updatePlayer(dt){
   if(P.offroad&&Math.abs(vf)>9)P.bounceV+=(Math.random()-0.5)*dt*26;
   P.bounce+=P.bounceV*dt;
   playerCar.position.copy(P.pos);
-  playerCar.position.y+=Math.abs(P.bounce)*0.16;
+  playerCar.position.y+=Math.abs(P.bounce)*0.07;
   playerCar.rotation.set(P.pitch+P.bounce*0.05,
     P.heading+clamp(vl*0.012,-0.22,0.22),P.roll);
   playerCar.userData.wheels.forEach((w,i)=>{

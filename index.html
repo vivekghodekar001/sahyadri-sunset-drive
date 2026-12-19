@@ -155,7 +155,7 @@ import * as THREE from 'three';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id);
-const LITE=/Android|iPhone|iPad|Firefox/i.test(navigator.userAgent)||(navigator.deviceMemory&&navigator.deviceMemory<=4)||location.search.includes('lite');
+const LITE=/[?&]lite/.test(location.search)||(/Android|iPhone|iPad/.test(navigator.userAgent)&&!/full/.test(location.search))||(navigator.deviceMemory&&navigator.deviceMemory<3&&!/full/.test(location.search));
 window.__stage='boot';
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const lerp=(a,b,t)=>a+(b-a)*t;

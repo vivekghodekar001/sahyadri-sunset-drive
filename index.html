@@ -59,6 +59,15 @@
   .spin{width:52px;height:52px;border-radius:50%;border:5px solid rgba(255,255,255,.2);border-top-color:#fbbf24;animation:sp 0.9s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
 </style>
+<script>
+window.__stage='loading libraries';
+setTimeout(function(){
+  var l=document.getElementById('loading');
+  if(l&&!l.classList.contains('hidden')){
+    var p=l.querySelector('p');if(p)p.textContent='STILL LOADING ('+(window.__stage||'?')+') - check connection, or add ?lite to the URL';
+  }
+},18000);
+</script>
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
@@ -140,6 +149,8 @@ import * as THREE from 'three';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id);
+const LITE=/Android|iPhone|iPad/i.test(navigator.userAgent)||(navigator.deviceMemory&&navigator.deviceMemory<=4)||location.search.includes('lite');
+window.__stage='boot';
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const lerp=(a,b,t)=>a+(b-a)*t;
 function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
@@ -182,8 +193,8 @@ const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});
 $('c').addEventListener('webglcontextlost',e=>{e.preventDefault();
   const b=$('errBox');b.classList.remove('hidden');
   b.textContent='Graphics context lost — too many game windows open in this chat. Close old game messages / reload the page, then start again.';});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
-renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(LITE?1:Math.min(devicePixelRatio,1.25));
+renderer.shadowMap.enabled=!LITE; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.18;
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(68,1,0.1,4000);
@@ -264,6 +275,7 @@ let seaMesh=null,seaTex=null,skyMesh=null;
 const texLoader=new THREE.TextureLoader();texLoader.setCrossOrigin('anonymous');
 const texCache={};
 function phTex(url,rx=1,ry=1,srgb=true){
+  if(LITE)return null;
   const key=url+'|'+rx+'|'+ry;
   if(texCache[key])return texCache[key];
   const t=texLoader.load(url);t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -285,12 +297,12 @@ function buildWorld(cfg){
   if(world){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
   world=new THREE.Group();scene.add(world);
   scene.background=new THREE.Color(cfg.sky);scene.environment=null;
-  skyMesh=skyDome(cfg);world.add(skyMesh);loadHDRI(cfg);
+  skyMesh=skyDome(cfg);world.add(skyMesh);if(!LITE)loadHDRI(cfg);
   scene.fog=new THREE.Fog(cfg.fog,260,1500);
   if(sun)scene.remove(sun); if(hemi)scene.remove(hemi);
   hemi=new THREE.HemisphereLight(0xcfe8ff,0x3a4a2a,cfg.hemi);scene.add(hemi);
   sun=new THREE.DirectionalLight(cfg.sun,2.4);
-  sun.position.set(...cfg.sunPos);sun.castShadow=true;
+  sun.position.set(...cfg.sunPos);sun.castShadow=!LITE;
   sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-70;sun.shadow.camera.right=70;sun.shadow.camera.top=70;sun.shadow.camera.bottom=-70;
   sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
   sun.shadow.camera.far=1200;sun.shadow.bias=-0.0004;
@@ -398,7 +410,7 @@ function buildWorld(cfg){
   const rand=rng(cfg.seed*7+3);
   const nearRoad=(x,z,d)=>{for(let i=0;i<sampleCount;i+=4){const s=samples[i];const dx=s.x-x,dz=s.z-z;if(dx*dx+dz*dz<d*d)return true;}return false;};
   // trees (instanced)
-  const treeN=300,trunkG=new THREE.CylinderGeometry(0.32,0.45,3.2,6),
+  const treeN=LITE?170:300,trunkG=new THREE.CylinderGeometry(0.32,0.45,3.2,6),
         leafG=new THREE.ConeGeometry(2.6,8.5,8);
   const trunks=new THREE.InstancedMesh(trunkG,new THREE.MeshStandardMaterial({map:phTex(PH+'pine_bark/pine_bark_diff_1k.jpg',1,2),roughness:1}),treeN);
   const leafTx=phTex('https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_tree_01/pine_tree_01_twig_diff_1k.jpg',3,3);
@@ -597,7 +609,7 @@ function extrudeProfile(points,width,mat,bevel=0.1){
   const mesh=new THREE.Mesh(geo,mat);mesh.castShadow=true;return mesh;
 }
 let ferrariModel=null;
-new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari.glb',gltf=>{
+if(!LITE)new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari.glb',gltf=>{
   ferrariModel=gltf.scene;
   ferrariModel.traverse(o=>{if(o.isMesh){o.castShadow=true;}});
   if(state==='menu')setupRace();
@@ -1412,7 +1424,7 @@ function frame(now){
 }
 
 /* ---------------- Boot ---------------- */
-renderLevels();renderCars();setupRace();show('menu');
+window.__stage='building world';renderLevels();renderCars();setupRace();show('menu');window.__stage='ready';
 $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 </script>

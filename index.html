@@ -285,7 +285,7 @@ function phTex(url,rx=1,ry=1,srgb=true){
   const key=url+'|'+rx+'|'+ry;
   if(texCache[key])return texCache[key];
   const t=texLoader.load(url);t.wrapS=t.wrapT=THREE.RepeatWrapping;
-  t.repeat.set(rx,ry);t.anisotropy=4;if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+  t.repeat.set(rx,ry);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(srgb)t.colorSpace=THREE.SRGBColorSpace;
   texCache[key]=t;return t;
 }
 const PH='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/';
@@ -679,6 +679,15 @@ function makeCar(color,spec=CARS[1],custom=null,detail=true){
     const ex=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.13,0.34,12),chrome);
     ex.rotation.x=Math.PI/2;ex.position.set(sx,0.36,-2.66);car.add(ex);
   }
+  const tailMat=new THREE.MeshStandardMaterial({color:0x7f1d1d,emissive:0xef4444,emissiveIntensity:0.55,roughness:0.3});
+  for(const sx of[-0.68,0.68]){
+    const tl=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.16,0.06),tailMat);
+    tl.position.set(sx,0.78,-2.56);car.add(tl);
+    const hl=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.15,0.06),
+      new THREE.MeshStandardMaterial({color:0xfef9c3,emissive:0xfde68a,emissiveIntensity:0.9,roughness:0.25}));
+    hl.position.set(sx,0.72,2.8+hood*0.3);car.add(hl);
+  }
+  car.userData.tailMat=tailMat;
   const plate=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.24,0.05),
     new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.4}));
   plate.position.set(0,0.72,-2.56);car.add(plate);
@@ -1218,6 +1227,10 @@ function updatePlayer(dt){
   if(hand)accelLong-=vf*0.85;
   // drag, rolling resistance, offroad drag
   accelLong-=vf*Math.abs(vf)*0.00042+vf*0.14;
+  for(const b of bots){const gap=b.progress-P.progress;
+    if(gap>4&&gap<26&&Math.abs(vf)>18){accelLong+=3.2*(1-gap/26);
+      if(!P._draft){P._draft=true;toast('SLIPSTREAM!');}break;}
+    if(gap>=26)P._draft=false;}
   if(P.offroad)accelLong-=vf*1.35;
   // gravity on slopes (ghat climbs/descents)
   const idx0=P.lastIdx;
@@ -1358,6 +1371,12 @@ function updatePlayer(dt){
       toast('LAP '+P.lap);$('checkpoint').textContent='Checkpoint 1/3';
     }
   }
+  if(playerCar.userData.tailMat)
+    playerCar.userData.tailMat.emissiveIntensity=brake&&vf>1?3.2:0.55;
+  // drift scoring: sustained slip at speed earns points
+  if(P.slip>4&&Math.abs(vf)>12){P.driftScore=(P.driftScore||0)+dt*P.slip*10;
+    if(Math.floor(P.driftScore/500)>Math.floor((P.driftScore-dt*P.slip*10)/500))
+      toast('DRIFT +'+Math.floor(P.driftScore)+' pts');}
   AudioSys.update(P.speed,gas);
 }
 function updateBots(dt){
@@ -1369,6 +1388,7 @@ function updateBots(dt){
     const bend=t1.angleTo(t2);
     let target=52*cfg.botSpeed*b.skill*(1-clamp(bend*1.15,0,0.52));
     const gap=b.progress-P.progress;             // gentle rubber-banding
+    if(gap<-6&&gap>-30){target*=0.9;b.lat=lerp(b.lat,b.lat>0?-3.6:3.6,Math.min(1,dt*0.7));}
     if(gap>170)target*=0.93; else if(gap<-170)target*=1.07;
     b.speed=lerp(b.speed,target,Math.min(1,dt*0.8));
     b.progress+=b.speed*dt;

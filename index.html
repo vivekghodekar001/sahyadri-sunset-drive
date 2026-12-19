@@ -691,9 +691,9 @@ function makeCar(color,spec=CARS[1],custom=null,detail=true){
     const model=detailedModels[specIdx].clone(true);
     const box=new THREE.Box3().setFromObject(model);
     const size=box.getSize(new THREE.Vector3());
-    const s=6.4/Math.max(size.x,size.z);
+    const s=Math.min(5.6/Math.max(size.x,size.z),2.7/size.x);
     model.scale.setScalar(s);
-    model.position.y=-box.min.y*s;
+    model.position.set(-(box.min.x+box.max.x)/2*s,-box.min.y*s,-(box.min.z+box.max.z)/2*s);
     car.add(model);
     const beam=new THREE.SpotLight(0xffe9b0,levelIdx===2?320:70,105,0.48,0.55,1.35);
     beam.position.set(0,0.7,2.4);car.add(beam);
@@ -1417,9 +1417,9 @@ function updatePlayer(dt){
   for(const b of bots){
     const ddx=P.pos.x-b.car.position.x,ddz=P.pos.z-b.car.position.z;
     const lon=ddx*fx+ddz*fz,lat2=ddx*rx+ddz*rz;
-    if(Math.abs(lon)<5.6&&Math.abs(lat2)<2.3){
+    if(Math.abs(lon)<5.4&&Math.abs(lat2)<2.75){
       const d=Math.max(0.3,Math.hypot(ddx,ddz)),nx=ddx/d,nz=ddz/d;
-      const pen=Math.min(2.3-Math.abs(lat2),5.6-Math.abs(lon));
+      const pen=Math.min(2.75-Math.abs(lat2),5.4-Math.abs(lon));
       // gentle positional separation spread over frames
       const corr=Math.min(pen*0.65,dt*10);
       P.pos.x+=nx*corr;P.pos.z+=nz*corr;

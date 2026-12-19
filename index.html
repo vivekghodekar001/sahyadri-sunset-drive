@@ -661,6 +661,19 @@ function extrudeProfile(points,width,mat,bevel=0.1){
   geo.rotateY(-Math.PI/2); // shape X (length) -> world Z, extrusion -> world X
   const mesh=new THREE.Mesh(geo,mat);mesh.castShadow=true;return mesh;
 }
+const detailedModels={};
+const MODEL_URLS={0:'https://mint.gg/free-3d-models/download/widebody-supercar.glb',
+  1:'https://mint.gg/free-3d-models/download/red-sports-car.glb',
+  3:'https://mint.gg/free-3d-models/download/1990s-supercar.glb',
+  4:'https://mint.gg/free-3d-models/download/orange-sports-car.glb'};
+if(!LITE)for(const [idx,url] of Object.entries(MODEL_URLS)){
+  new GLTFLoader().load(url,gltf=>{
+    const m=gltf.scene;
+    m.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    detailedModels[idx]=m;
+    if(state==='menu')setupRace();
+  },undefined,()=>{});
+}
 let ferrariModel=null;
 if(!LITE)new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari.glb',gltf=>{
   ferrariModel=gltf.scene;
@@ -669,6 +682,27 @@ if(!LITE)new GLTFLoader().load('https://threejs.org/examples/models/gltf/ferrari
 },undefined,()=>{/* procedural fallback stays */});
 function makeCar(color,spec=CARS[1],custom=null,detail=true){
   const car=new THREE.Group();
+  const specIdx=CARS.indexOf(spec);
+  if(detailedModels[specIdx]){
+    const model=detailedModels[specIdx].clone(true);
+    const box=new THREE.Box3().setFromObject(model);
+    const size=box.getSize(new THREE.Vector3());
+    const s=6.4/Math.max(size.x,size.z);
+    model.scale.setScalar(s);
+    model.position.y=-box.min.y*s;
+    car.add(model);
+    const beam=new THREE.SpotLight(0xffe9b0,levelIdx===2?320:70,105,0.48,0.55,1.35);
+    beam.position.set(0,0.7,2.4);car.add(beam);
+    beam.target.position.set(0,0,46);car.add(beam.target);
+    if(custom&&custom.underglow){
+      const glow=new THREE.Mesh(new THREE.PlaneGeometry(3.6,6.4),
+        new THREE.MeshBasicMaterial({color:custom.underglow,transparent:true,opacity:0.34,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+      glow.rotation.x=-Math.PI/2;glow.position.y=0.06;car.add(glow);
+    }
+    car.userData.wheels=[];car.rotation.order='YXZ';
+    return car;
+  }
   if(spec===CARS[2]&&ferrariModel){
     const model=ferrariModel.clone(true);
     model.traverse(o=>{
@@ -678,7 +712,7 @@ function makeCar(color,spec=CARS[1],custom=null,detail=true){
       }
     });
     model.rotation.y=Math.PI; // model front is -Z, game front is +Z
-    model.scale.setScalar(1.06);
+    model.scale.setScalar(1.28);
     car.add(model);
     const beam=new THREE.SpotLight(0xffe9b0,levelIdx===2?320:70,105,0.48,0.55,1.35);
     beam.position.set(0,0.7,2.4);car.add(beam);
@@ -809,6 +843,7 @@ function makeCar(color,spec=CARS[1],custom=null,detail=true){
     pl.position.y=0.5;car.add(pl);
   }
   car.userData.wheels=wheels;car.rotation.order='YXZ';
+  car.scale.setScalar(1.22); // bigger, more immersive
   return car;
 }
 
@@ -922,7 +957,9 @@ const AudioSys={ctx:null,osc:null,gain:null,
         o.connect(g);g.connect(this.ctx.destination);o.start();o.stop(this.ctx.currentTime+0.45);}
       step++;setTimeout(tick,state==='racing'?215:430);};
     tick();},
+  silence(){if(this.ctx&&this.gain)this.gain.gain.setTargetAtTime(0,this.ctx.currentTime,0.05);},
   update(speed,on){if(!this.ctx)return;
+    if(state!=='racing'){this.silence();return;}
     const rpm=clamp(Math.abs(speed)/58,0,1.15);
     const f=52+rpm*235+(on?14:0),t=this.ctx.currentTime;
     this.osc.frequency.setTargetAtTime(f,t,0.045);
@@ -1076,7 +1113,7 @@ $('restartBtn').onclick=startRace;
 $('nextBtn').onclick=()=>{levelIdx=Math.min(LEVELS.length-1,levelIdx+1);renderLevels();startRace();};
 function toMenu(){state='menu';show('menu');$('hud').classList.add('hidden');renderLevels();renderCars();setupRace();}
 $('quitBtn').onclick=toMenu;$('menuBtn').onclick=toMenu;
-function pause(){if(state!=='racing')return;state='paused';show('pauseMenu');}
+function pause(){if(state!=='racing')return;state='paused';AudioSys.silence();show('pauseMenu');}
 function resume(){if(state!=='paused')return;show(null);state='racing';}
 $('pauseBtn').onclick=pause;$('resumeBtn').onclick=resume;
 $('camBtn').onclick=()=>camMode=(camMode+1)%2;
@@ -1120,7 +1157,7 @@ function updateGateHighlight(){
 
 /* ---------------- Race logic ---------------- */
 function finishRace(){
-  P.finished=true;state='finished';
+  P.finished=true;state='finished';AudioSys.silence();
   const rank=mode==='race'?1+bots.filter(b=>b.progress>P.progress).length:1;
   const cfg=LEVELS[levelIdx];
   let unlockMsg='';
@@ -1374,11 +1411,11 @@ function updatePlayer(dt){
   for(const b of bots){
     const ddx=P.pos.x-b.car.position.x,ddz=P.pos.z-b.car.position.z;
     const lon=ddx*fx+ddz*fz,lat2=ddx*rx+ddz*rz;
-    if(Math.abs(lon)<4.4&&Math.abs(lat2)<1.85){
+    if(Math.abs(lon)<5.6&&Math.abs(lat2)<2.3){
       const d=Math.max(0.3,Math.hypot(ddx,ddz)),nx=ddx/d,nz=ddz/d;
-      const pen=Math.min(1.85-Math.abs(lat2),4.4-Math.abs(lon));
+      const pen=Math.min(2.3-Math.abs(lat2),5.6-Math.abs(lon));
       // gentle positional separation spread over frames
-      const corr=Math.min(pen*0.35,dt*5);
+      const corr=Math.min(pen*0.65,dt*10);
       P.pos.x+=nx*corr;P.pos.z+=nz*corr;
       b.lat=clamp(b.lat-Math.sign(lat2||1)*corr*0.6,-4.4,4.4);
       // relative velocity along contact normal (bot velocity from its heading)
@@ -1492,8 +1529,8 @@ function updateCamera(dt){
     camera.lookAt(P.pos.x+fx*40,P.pos.y+1.1,P.pos.z+fz*40);
     camera.fov=lerp(camera.fov,72+Math.abs(P.speed)*0.22,dt*3);
   }else{
-    const dist=11.5+Math.abs(P.speed)*0.09;
-    const want=new THREE.Vector3(P.pos.x-fx*dist,P.pos.y+4.6+Math.abs(P.speed)*0.02,P.pos.z-fz*dist);
+    const dist=9.6+Math.abs(P.speed)*0.075;
+    const want=new THREE.Vector3(P.pos.x-fx*dist,P.pos.y+3.7+Math.abs(P.speed)*0.02,P.pos.z-fz*dist);
     camera.position.lerp(want,1-Math.exp(-4.2*dt));
     if(P.shake>0.01){const s=P.shake*P.shake; // trauma^2: small hits barely move, big hits punch
       camera.position.x+=(Math.random()-0.5)*s*1.6;

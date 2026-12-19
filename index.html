@@ -1312,15 +1312,16 @@ function updatePlayer(dt){
   // bot collisions (momentum-ish)
   for(const b of bots){
     const ddx=P.pos.x-b.car.position.x,ddz=P.pos.z-b.car.position.z;
+    const lon=ddx*fx+ddz*fz,lat2=ddx*rx+ddz*rz;
     const d2=ddx*ddx+ddz*ddz;
-    if(d2<11.5&&d2>0.001){
-      const d=Math.sqrt(d2),push=(3.4-d)*0.55;
+    if(Math.abs(lon)<4.4&&Math.abs(lat2)<1.85&&d2>0.001){
+      const d=Math.sqrt(d2),push=Math.max(0,(1.85-Math.abs(lat2)))*0.5;
       P.pos.x+=ddx/d*push;P.pos.z+=ddz/d*push;
       const vn=P.vel.x*(ddx/d)+P.vel.z*(ddz/d);
       if(vn<0){P.vel.x-=1.4*vn*(ddx/d);P.vel.z-=1.4*vn*(ddz/d);
         registerImpact(Math.abs(vn)*1.15,b.car.position.x,P.pos.y,b.car.position.z,
           (ddx*fx+ddz*fz)>0?1:-1);
-        if(Math.abs(vn)>8){b.spin=(Math.random()>0.5?1:-1)*2.6;b.speed*=0.45;toast(b.name+' SPINS!');}}
+        if(Math.abs(vn)>8&&!(b.spinT>0)){b.spin=(Math.random()>0.5?1:-1)*3.4;b.spinT=2.4;b.speed*=0.18;toast(b.name+' SPINS OUT!');}}
       P.vel.x*=0.9;P.vel.z*=0.9;b.speed*=0.96;
     }
   }
@@ -1390,7 +1391,10 @@ function updateBots(dt){
     const gap=b.progress-P.progress;             // gentle rubber-banding
     if(gap<-6&&gap>-30){target*=0.9;b.lat=lerp(b.lat,b.lat>0?-3.6:3.6,Math.min(1,dt*0.7));}
     if(gap>170)target*=0.93; else if(gap<-170)target*=1.07;
-    b.speed=lerp(b.speed,target,Math.min(1,dt*0.8));
+    if(b.spinT>0){ // spun out: car stops, rotates, then recovers
+      b.spinT-=dt;b.speed=lerp(b.speed,0,Math.min(1,dt*3.2));
+      if(b.spinT<=0){b.spin=0;b.spinAngle=0;}
+    }else b.speed=lerp(b.speed,target,Math.min(1,dt*0.8));
     b.progress+=b.speed*dt;
     placeBot(b,dt);
   }
